@@ -20,6 +20,7 @@ printf '>> validando skills de storage...\n'
 
 if command -v python3 >/dev/null 2>&1; then
     python3 "$ROOT/scripts/validate_skills.py"
+    python3 "$ROOT/tests/test_validator_patterns.py"
     python3 -m compileall -q "$ROOT/scripts" >/dev/null
 else
     printf 'ERRO: python3 nao encontrado; validacao abortada.\n' >&2

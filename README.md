@@ -68,7 +68,10 @@ storage-ops-skills/
     ├── collect_disk_snapshot.sh # coleta read-only de evidências do dispositivo
     ├── clone_disk_image.sh      # clonagem forense com travas (ddrescue + device-mapper)
     ├── make_partition_clone_args.sh  # argumentos ddrescue (-i/-s) por partição
+    ├── controlled_read_test.sh  # teste de baixo impacto em disco com falha mecânica
     └── install-hooks.sh        # instala o hook pre-commit (core.hooksPath)
+└── tests/
+    └── test_validator_patterns.py  # regressão do linter de comandos perigosos
 ```
 
 ---
@@ -147,6 +150,7 @@ O workflow em `.github/workflows/validate-skills.yml` roda em cada push e PR:
 
 - validação estrutural das skills;
 - `python -m compileall` nos scripts;
+- testes de regressão do linter de comandos perigosos;
 - `shellcheck` nos scripts shell e no hook;
 - varredura de segredos com gitleaks;
 - verificação de que a árvore de skills está sincronizada com o README.

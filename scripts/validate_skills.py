@@ -84,25 +84,31 @@ SECRET_PATTERNS = (
     re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\s*--\s*password"),
 )
 
+# Prefixo que garante que o nome do comando aparece como TOKEN de comando,
+# e nao como parte de um nome de arquivo (ex.: "wipefs-probe.txt" contem
+# "wipefs" mas nao e uma invocacao do wipefs).
+CMD = r"(?<![A-Za-z0-9_./-])"
+
 # Comandos capazes de alterar o dispositivo.
 DEVICE_WRITE_PATTERNS = (
-    re.compile(r"\bfsck\b[^\n]*\s-[a-z]*y"),
-    re.compile(r"\be2fsck\b[^\n]*\s-[a-z]*y"),
-    re.compile(r"\bxfs_repair\b"),
-    re.compile(r"\bntfsfix\b"),
-    re.compile(r"\bbadblocks\b[^\n]*\s-w\b"),
-    re.compile(r"\bmkfs\.[a-z0-9]+"),
-    re.compile(r"\bwipefs\b(?![^\n]*\s-n\b)"),
-    re.compile(r"hdparm[^\n]*--repair"),
-    re.compile(r"sgdisk[^\n]*--zap-all"),
-    re.compile(r"\bparted\b[^\n]*\bmklabel\b"),
-    re.compile(r"\b(pvcreate|vgcreate|lvcreate|lvremove|vgremove|pvremove)\b"),
-    re.compile(r"mdadm[^\n]*--create"),
-    re.compile(r"\bdd\b[^\n]*\bof=/dev/(?!null\b)"),
-    re.compile(r"\bnvme\b[^\n]*\bformat\b"),
-    re.compile(r"\bblockdev\b[^\n]*--flushbufs"),
-    re.compile(r"\bpartprobe\b"),
-    re.compile(r"\bddrescue\b[^\n]*\s-w\b"),
+    re.compile(CMD + r"fsck\s+(?:[^\n]*\s)?-[a-z]*y"),
+    re.compile(CMD + r"e2fsck\s+(?:[^\n]*\s)?-[a-z]*y"),
+    re.compile(CMD + r"xfs_repair\b"),
+    re.compile(CMD + r"ntfsfix\b"),
+    re.compile(CMD + r"badblocks\s+(?:[^\n]*\s)?-w\b"),
+    re.compile(CMD + r"mkfs\.[a-z0-9]+"),
+    # wipefs sem a flag -n (que mantem a operacao somente leitura)
+    re.compile(CMD + r"wipefs\s+(?!-n\b)"),
+    re.compile(CMD + r"hdparm\s+(?:[^\n]*\s)?--repair"),
+    re.compile(CMD + r"sgdisk\s+(?:[^\n]*\s)?--zap-all"),
+    re.compile(CMD + r"parted\s+(?:[^\n]*\s)?\bmklabel\b"),
+    re.compile(CMD + r"(pvcreate|vgcreate|lvcreate|lvremove|vgremove|pvremove)\b"),
+    re.compile(CMD + r"mdadm\s+(?:[^\n]*\s)?--create"),
+    re.compile(CMD + r"dd\s+(?:[^\n]*\s)?\bof=/dev/(?!null\b)"),
+    re.compile(CMD + r"nvme\s+(?:[^\n]*\s)?\bformat\b"),
+    re.compile(CMD + r"blockdev\s+(?:[^\n]*\s)?--flushbufs"),
+    re.compile(CMD + r"partprobe\b"),
+    re.compile(CMD + r"ddrescue\s+(?:[^\n]*\s)?-w\b"),
 )
 
 # Marcadores que indicam que o bloco de codigo e uma lista de referencia

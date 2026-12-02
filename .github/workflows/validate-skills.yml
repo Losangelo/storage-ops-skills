@@ -38,6 +38,9 @@ jobs:
       - name: Compilar scripts Python
         run: python3 -m compileall -q scripts
 
+      - name: Testes de regressao do linter
+        run: python3 tests/test_validator_patterns.py
+
       - name: Lint dos scripts shell e do hook
         run: |
           sudo apt-get update -qq
