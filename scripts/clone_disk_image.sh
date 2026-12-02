@@ -113,7 +113,10 @@ done
 [[ -z "$DOMAIN_MAPFILE" || -f "$DOMAIN_MAPFILE" ]] || fatal "domain mapfile inexistente: $DOMAIN_MAPFILE" 2
 [[ -e "$SOURCE" ]] || fatal "origem inexistente: $SOURCE" 2
 [[ -b "$SOURCE" ]] || fatal "origem nao e um dispositivo de bloco: $SOURCE" 2
-[[ -d "$DEST_DIR" ]] || fatal "destino inexistente: $DEST_DIR" 2
+if [[ ! -d "$DEST_DIR" ]]; then
+    printf 'Destino inexistente; criando %s\n' "$DEST_DIR"
+    mkdir -p "$DEST_DIR" || fatal "nao foi possivel criar o destino: $DEST_DIR" 3
+fi
 
 [[ "$(id -u)" -eq 0 ]] || fatal "execute como root (sudo): leitura de disco e device-mapper exigem privilegio" 3
 
@@ -202,7 +205,9 @@ if [[ -n "$PROBE_MB" ]]; then
 fi
 [[ "$AVAIL_BYTES" -ge "$NEEDED_BYTES" ]] || fatal "espaco insuficiente no destino.
   necessario: ${NEEDED_BYTES} bytes
-  disponivel: ${AVAIL_BYTES} bytes" 3
+  disponivel: ${AVAIL_BYTES} bytes
+  Destino resolvido para: ${DEST_MNT} (${DEST_BACKING})
+  Dica: monte um disco externo e use --dest-dir /mnt/<ponto-de-montagem>" 3
 
 # --- Device-mapper para discos que reportam 0 setores ----------------------
 CLONE_SOURCE="$SOURCE"
