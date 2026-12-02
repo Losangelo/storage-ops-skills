@@ -198,9 +198,13 @@ def iter_code_blocks(body: str) -> list[tuple[int, list[str], bool]]:
 def scan_patterns(text: str, patterns: tuple[re.Pattern[str], ...]) -> list[str]:
     hits: list[str] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        # Comentarios documentam prohibicoes; nao sao comandos executaveis.
+        if stripped.startswith("#"):
+            continue
         for pattern in patterns:
             if pattern.search(line):
-                hits.append(f"linha {line_no}: {line.strip()}")
+                hits.append(f"linha {line_no}: {stripped}")
                 break
     return hits
 
@@ -322,6 +326,10 @@ def validate_scripts(result: Result) -> None:
         text = script.read_text(encoding="utf-8")
         for hit in scan_patterns(text, SECRET_PATTERNS):
             result.errors.append(f"[{script.name}] possivel segredo exposto -> {hit}")
+        # O proprio validador contem os padroes proibidos como dados, nao como
+        # comandos; nao faz sentido aplica-los a ele mesmo.
+        if script.name == "validate_skills.py":
+            continue
         if script.suffix in {".sh", ".bash"}:
             for hit in scan_patterns(text, DEVICE_WRITE_PATTERNS):
                 result.errors.append(

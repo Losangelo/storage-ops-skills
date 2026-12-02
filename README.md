@@ -61,10 +61,13 @@ storage-ops-skills/
 ├── backup-contingency-planning/
 │   └── SKILL.md
 ├── docs/
-│   └── incident-runbook.md     # modelo de registro de incidente
+│   ├── incident-runbook.md     # modelo de registro de incidente
+│   └── runbook-sdb-recuperacao-pastas.md  # caso real: recuperar so as pastas de usuario
 └── scripts/
     ├── validate_skills.py      # valida estrutura/frontmatter/segredos/padrões perigosos
     ├── collect_disk_snapshot.sh # coleta read-only de evidências do dispositivo
+    ├── clone_disk_image.sh      # clonagem forense com travas (ddrescue + device-mapper)
+    ├── make_domain_mapfile.sh  # converte tabela de particões em domínio do ddrescue
     └── install-hooks.sh        # instala o hook pre-commit (core.hooksPath)
 ```
 
@@ -147,6 +150,32 @@ O workflow em `.github/workflows/validate-skills.yml` roda em cada push e PR:
 - `shellcheck` nos scripts shell e no hook;
 - varredura de segredos com gitleaks;
 - verificação de que a árvore de skills está sincronizada com o README.
+
+---
+
+## Recuperação direcionada (só o que interessa)
+
+Para recuperar apenas pastas de usuário em vez de clonar o disco inteiro:
+
+```bash
+# 1) Probe barato (64 MB) para recuperar a tabela de partições
+sudo bash scripts/clone_disk_image.sh --source /dev/sdb --dest-dir /mnt/rec \
+  --tag sdb --use-dm --source-size-bytes 500107862016 --probe-mb 64
+
+# 2) Descobrir a partição de dados e gerar o domínio do ddrescue
+bash scripts/make_domain_mapfile.sh /mnt/rec/sdb-probe64MB-*.img 1 > /mnt/rec/dom.map
+
+# 3) Clonar só o domínio da partição de dados
+sudo bash scripts/clone_disk_image.sh --source /dev/sdb --dest-dir /mnt/rec \
+  --tag sdb-dados --use-dm --source-size-bytes 500107862016 \
+  --domain-mapfile /mnt/rec/dom.map --analyze
+```
+
+O `--use-dm` existe porque um disco que falha em `Read Capacity` reporta
+**0 setores** para o kernel: sem o device-mapper linear, o `ddrescue` clonaria
+um arquivo de 0 bytes. Veja `docs/runbook-sdb-recuperacao-pastas.md` para o
+runbook completo, incluindo os três cenários de capacidade (HPA corrigível,
+mídia degradada, firmware corrompido).
 
 ---
 
