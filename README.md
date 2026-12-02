@@ -62,6 +62,7 @@ storage-ops-skills/
 │   └── SKILL.md
 ├── docs/
 │   ├── incident-runbook.md     # modelo de registro de incidente
+│   ├── lab-handoff-checklist.md  # handoff para laboratorio de recuperacao de dados
 │   └── runbook-sdb-recuperacao-pastas.md  # caso real: recuperar so as pastas de usuario
 └── scripts/
     ├── validate_skills.py      # valida estrutura/frontmatter/segredos/padrões perigosos
@@ -184,32 +185,50 @@ Veja `docs/runbook-sdb-recuperacao-pastas.md` para o runbook completo,
 incluindo os três cenários de capacidade (HPA corrigível, mídia degradada,
 firmware corrompido).
 
+### Quando a clonagem não é possível (falha mecânica terminal)
+
+Se o disco **não responde ao IDENTIFY** (`smartctl -i` → `INQUIRY failed`,
+`hdparm -I` vazio, kernel reportando `0 sectors`) e apresenta cliques ao ligar,
+**não há clonagem possível** — sem capacidade enderecável não existe leitura
+dirigida. O caminho correto é parar o desgaste:
+
+```bash
+# Teste único e de baixo impacto (IDENTIFY não move a cabeça; no máximo 1 MB)
+sudo bash scripts/controlled_read_test.sh --source /dev/sdb --dest-dir /mnt/rec
+```
+
+O roteiro de handoff para laboratório (identificação do drive, sintomas
+transcritos, perguntas obrigatórias, o que não autorizar, faixas de custo e
+checklist de transporte) está em **`docs/lab-handoff-checklist.md`**.
+
 ---
 
 ## Publicação
 
-O repositorio ja esta inicializado, com commit inicial e hook instalado. Falta apenas a autenticacao de escrita no GitHub.
+O repositorio ja esta publicado em
+`https://github.com/Losangelo/storage-ops-skills` (branch `main`, remoto publico).
+O remote local usa SSH com a chave dedicada `~/.ssh/id_storage_ops_skills`.
 
 ```bash
 cd /home/losangelo/Downloads/skills/storage-ops-skills
-git remote -v          # origin -> https://github.com/Losangelo/storage-ops-skills.git
+git remote -v          # origin -> git@github.com:Losangelo/storage-ops-skills.git
 git log --oneline
 ```
 
-### Opcao A - SSH (recomendado)
+### Opcao A - SSH (ativa)
 
-As chaves SSH locais pertencem a outras contas (`Losangelo/shopping`, `Losangelo/sigiv`, ...), e nenhuma tem escrita em `Losangelo/storage-ops-skills`. Crie uma chave e adicione a publica em GitHub > Settings > SSH keys da conta `Losangelo`:
+A chave `~/.ssh/id_storage_ops_skills` esta registrada em GitHub > Settings >
+SSH keys da conta `Losangelo`. Para novos pushes:
 
 ```bash
-ssh-keygen -t ed25519 -C "storage-ops-skills" -f ~/.ssh/id_storage_ops_skills
-cat ~/.ssh/id_storage_ops_skills.pub
+cd /home/losangelo/Downloads/skills/storage-ops-skills
+git -c core.sshCommand="ssh -i ~/.ssh/id_storage_ops_skills -o IdentitiesOnly=yes" push
 ```
 
-Depois de adicionar a chave publica no GitHub:
+Para tornar isso permanente no clone local:
 
 ```bash
-git remote set-url origin git@github.com:Losangelo/storage-ops-skills.git
-git -c core.sshCommand="ssh -i ~/.ssh/id_storage_ops_skills -o IdentitiesOnly=yes" push -u origin main
+git config core.sshCommand "ssh -i ~/.ssh/id_storage_ops_skills -o IdentitiesOnly=yes"
 ```
 
 ### Opcao B - HTTPS com Personal Access Token
@@ -221,7 +240,7 @@ git push -u origin main
 # Password: <Personal Access Token com escopo 'repo'>
 ```
 
-O repositorio remoto esta vazio e publico, entao o push de `main` nao exige force nem merge.
+O repositorio remoto e publico, entao o push de `main` nao exige force nem merge.
 
 ### Apos o push
 
@@ -230,7 +249,8 @@ git status
 git log --oneline --decorate
 ```
 
-O workflow `.github/workflows/validate-skills.yml` roda automaticamente no primeiro push.
+O workflow `.github/workflows/validate-skills.yml` roda automaticamente a cada
+push (validacao das skills, testes de regressao, shellcheck, gitleaks).
 
 ---
 

@@ -346,6 +346,38 @@ Compare a lista de arquivos com o que o usuario espera. Reporte lacunas explicit
 
 ## Casos especiais
 
+### Falha mecanica terminal - o firmware nao inicializa
+
+Sintoma tipico: ao ligar, **2 cliques** seguidos de movimento continuo do braco
+de leitura que **cessa sozinho**; `smartctl -i` devolve `INQUIRY failed`;
+`hdparm -I` vem vazio; o kernel reporta `Read Capacity failed` e `0 sectors`;
+`/sys/block/<dev>/size` = 0. O IDENTIFY devolvendo identificacao contraditoria
+(ex.: `lsblk` diz Seagate e `vpd_pg80` diz Western Digital) indica ROM / service
+area corrompida.
+
+**Nao ha clonagem possivel: sem o IDENTIFY nao existe capacidade enderecavel
+para o kernel.** A saida correta nao e tentar com mais forca, e **parar**.
+
+```bash
+# Teste unico e de baixo impacto (IDENTIFY nao move a cabeca; 1 MB no maximo)
+sudo bash scripts/controlled_read_test.sh --source /dev/sdb --dest-dir /mnt/rec
+```
+
+O script aborta antes de qualquer acesso a midia se o IDENTIFY nao responder.
+
+Protocolo:
+
+1. **Desligue a energia** apos o teste e **nao religue**. Cada power-on com a
+   cabeca sem pista e desgaste real e reduz a janela de recuperacao.
+2. **Nao** rode `badblocks`, `ddrescue`, `fsck`, `hdparm --repair`, spray
+   congelante, calor, nem "ajuste de capacidade".
+3. Se o dado for **irreplicavel**, encaminhe para **laboratorio de recuperacao**
+   (head stack swap exige doador com mesmo modelo e firmware; reflash de ROM
+   exige a imagem exata). Roteiro completo de handoff, perguntas obrigatorias
+   ao laboratorio e faixas de custo: `docs/lab-handoff-checklist.md`.
+4. Se o dado for **substituivel**, aceite a perda e destrave o e-waste. Nao
+   reutilize o drive: um disco que clica nao e confiavel nem como rascunho.
+
 ### SSD / NVMe com TRIM ativo
 
 Arquivo apagado com `discard` ativo pode ja ter virado zeros no NAND ou foi descartado pelo garbage collector. **Nao ha recuperacao por software.** Se o dispositivo ainda esta montado, a primeira acao e **desmontar ou desligar**, antes de qualquer investigacao. Vale o mesmo para NVMe: `nvme smart-log` pode mostrar `media_errors` mas o dado original nao existe mais.
