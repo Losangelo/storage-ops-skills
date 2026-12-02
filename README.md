@@ -67,7 +67,7 @@ storage-ops-skills/
     ├── validate_skills.py      # valida estrutura/frontmatter/segredos/padrões perigosos
     ├── collect_disk_snapshot.sh # coleta read-only de evidências do dispositivo
     ├── clone_disk_image.sh      # clonagem forense com travas (ddrescue + device-mapper)
-    ├── make_domain_mapfile.sh  # converte tabela de particões em domínio do ddrescue
+    ├── make_partition_clone_args.sh  # argumentos ddrescue (-i/-s) por partição
     └── install-hooks.sh        # instala o hook pre-commit (core.hooksPath)
 ```
 
@@ -162,20 +162,23 @@ Para recuperar apenas pastas de usuário em vez de clonar o disco inteiro:
 sudo bash scripts/clone_disk_image.sh --source /dev/sdb --dest-dir /mnt/rec \
   --tag sdb --use-dm --source-size-bytes 500107862016 --probe-mb 64
 
-# 2) Descobrir a partição de dados e gerar o domínio do ddrescue
-bash scripts/make_domain_mapfile.sh /mnt/rec/sdb-probe64MB-*.img 1 > /mnt/rec/dom.map
+# 2) Descobrir o início/tamanho da partição de dados
+bash scripts/make_partition_clone_args.sh /mnt/rec/sdb-probe64MB-*.img 1
 
-# 3) Clonar só o domínio da partição de dados
+# 3) Clonar só a partição de dados (use os argumentos gerados no passo 2)
 sudo bash scripts/clone_disk_image.sh --source /dev/sdb --dest-dir /mnt/rec \
   --tag sdb-dados --use-dm --source-size-bytes 500107862016 \
-  --domain-mapfile /mnt/rec/dom.map --analyze
+  --input-position-bytes 1048576 --size-bytes 499000000000 \
+  --extend-outfile-bytes 499000000000 --analyze
 ```
 
 O `--use-dm` existe porque um disco que falha em `Read Capacity` reporta
 **0 setores** para o kernel: sem o device-mapper linear, o `ddrescue` clonaria
-um arquivo de 0 bytes. Veja `docs/runbook-sdb-recuperacao-pastas.md` para o
-runbook completo, incluindo os três cenários de capacidade (HPA corrigível,
-mídia degradada, firmware corrompido).
+um arquivo de 0 bytes. O `-i`/`-s`/`-o 0` delimitam o domínio e gravam a
+partição no início da imagem, que fica pronta para ser montada diretamente.
+Veja `docs/runbook-sdb-recuperacao-pastas.md` para o runbook completo,
+incluindo os três cenários de capacidade (HPA corrigível, mídia degradada,
+firmware corrompido).
 
 ---
 

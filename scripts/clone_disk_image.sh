@@ -7,19 +7,22 @@
 #   * NUNCA aceita origem e destino no mesmo disco fisico
 #   * NUNCA aceita destino com espaco insuficiente
 #   * NUNCA aceita destino que seja a origem
-#   * NUNCA usa 'ddrescue -w' (escrita direta no destino)
+#   * NUNCA usa 'ddrescue -w' (fill mode / escrita direta no destino)
 #   * Recusa rodar em disco montado ou que contenha a raiz do sistema
 #   * Exige GNU ddrescue (o 'ddrescue' do macOS e outro programa)
 #
 # Uso tipico:
 #   sudo bash scripts/clone_disk_image.sh \
-#       --source /dev/sdb \
-#       --dest-dir /mnt/recuperacao \
-#       --tag sdb
+#       --source /dev/sdb --dest-dir /mnt/rec --tag sdb
 #
-# Se o disco reportar 0 setores (falha de Read Capacity), use --use-dm:
-#   sudo bash scripts/clone_disk_image.sh --source /dev/sdb \
-#       --dest-dir /mnt/recuperacao --tag sdb --use-dm --source-size-bytes 500107862016
+# Disco que reporta 0 setores (falha de Read Capacity):
+#   sudo bash scripts/clone_disk_image.sh --source /dev/sdb --dest-dir /mnt/rec \
+#       --tag sdb --use-dm --source-size-bytes 500107862016 --probe-mb 64
+#
+# Somente uma particao (usa -i / -s / --extend-outfile):
+#   sudo bash scripts/clone_disk_image.sh --source /dev/sdb --dest-dir /mnt/rec \
+#       --tag sdb-part1 --use-dm --source-size-bytes 500107862016 \
+#       --input-position-bytes 1048576 --size-bytes 499000000000
 #
 # Exit codes:
 #   0 = clonagem concluida
@@ -39,7 +42,10 @@ DO_ANALYZE=0
 DO_HASH=0
 MAX_PASSES=3
 PROBE_MB=""
-DOMAIN_MAPFILE=""
+INPUT_POSITION_BYTES=0
+SIZE_BYTES=""
+EXTEND_OUTFILE_BYTES=""
+SECTOR_SIZE=512
 
 DM_NAME=""
 SECTORS=0
@@ -48,27 +54,29 @@ usage() {
     cat <<'USAGE'
 Clonagem forense de disco para imagem, com travas de seguranca.
 
-  --source <dev>        Disco de origem (somente leitura). Ex.: /dev/sdb
-  --dest-dir <dir>      Diretorio montado onde a imagem sera escrita
-  --tag <nome>          Prefixo dos arquivos (padrao: nome do dispositivo)
-  --source-size-bytes N Capacidade real da origem, quando o kernel reporta 0
-  --use-dm              Cria um device-mapper linear para expor a capacidade real
-  --passes N            Numero de passadas do ddrescue (1-3, padrao 3)
-  --probe-mb N          Clona SO os primeiros N MB (recuperar tabela de particao)
-  --domain-mapfile F    Restringe a clonagem aos dominios definidos em F
-  --analyze             Ao final, anexa a imagem em loop somente leitura
-  --hash                Ao final, gera sha256 da imagem (lento em discos grandes)
-  --yes                 Nao pedir confirmacao interativa
-  --help                Esta ajuda
+  --source <dev>            Disco de origem (somente leitura). Ex.: /dev/sdb
+  --dest-dir <dir>          Diretorio montado onde a imagem sera escrita
+  --tag <nome>              Prefixo dos arquivos (padrao: nome do dispositivo)
+  --source-size-bytes N     Capacidade real da origem, quando o kernel reporta 0
+  --use-dm                  Cria device-mapper linear para expor a capacidade real
+  --passes N                Numero de passadas do ddrescue (1-3, padrao 3)
+  --probe-mb N              Clona SO os primeiros N MB (recuperar tabela de particao)
+  --input-position-bytes N  Inicio do dominio na origem (ddrescue -i)
+  --size-bytes N            Tamanho do dominio na origem (ddrescue -s)
+  --extend-outfile-bytes N  Tamanho final da imagem (ddrescue --extend-outfile)
+  --sector-size N           Tamanho do setor logico da origem (padrao 512)
+  --analyze                 Ao final, anexa a imagem em loop somente leitura
+  --hash                    Ao final, gera sha256 da imagem (lento em discos grandes)
+  --yes                     Nao pedir confirmacao interativa
+  --help                    Esta ajuda
 
-Fluxo tipico para recuperar apenas as pastas de usuario:
-  1) sudo bash scripts/clone_disk_image.sh --source /dev/sdb \\
-         --dest-dir /mnt/rec --tag sdb --use-dm \\
-         --source-size-bytes 500107862016 --probe-mb 64
-  2) bash scripts/make_domain_mapfile.sh /mnt/rec/sdb-*.img 1 > /mnt/rec/dom.map
-  3) sudo bash scripts/clone_disk_image.sh --source /dev/sdb \\
-         --dest-dir /mnt/rec --tag sdb-dados --use-dm \\
-         --source-size-bytes 500107862016 --domain-mapfile /mnt/rec/dom.map
+Fluxo para recuperar apenas as pastas de usuario:
+  1) Probe barato (64 MB) para recuperar a tabela de particoes
+     sudo bash scripts/clone_disk_image.sh --source /dev/sdb --dest-dir /mnt/rec \
+         --tag sdb --use-dm --source-size-bytes 500107862016 --probe-mb 64
+  2) Descobrir o inicio/tamanho da particao de dados
+     bash scripts/make_partition_clone_args.sh /mnt/rec/sdb-probe64MB-*.img 1
+  3) Clonar so a particao, com os argumentos gerados no passo 2
 USAGE
 }
 
@@ -96,7 +104,10 @@ while [[ $# -gt 0 ]]; do
         --use-dm) USE_DM=1; shift ;;
         --passes) MAX_PASSES="${2:-}"; shift 2 ;;
         --probe-mb) PROBE_MB="${2:-}"; shift 2 ;;
-        --domain-mapfile) DOMAIN_MAPFILE="${2:-}"; shift 2 ;;
+        --input-position-bytes) INPUT_POSITION_BYTES="${2:-}"; shift 2 ;;
+        --size-bytes) SIZE_BYTES="${2:-}"; shift 2 ;;
+        --extend-outfile-bytes) EXTEND_OUTFILE_BYTES="${2:-}"; shift 2 ;;
+        --sector-size) SECTOR_SIZE="${2:-}"; shift 2 ;;
         --analyze) DO_ANALYZE=1; shift ;;
         --hash) DO_HASH=1; shift ;;
         --yes|-y) ASSUME_YES=1; shift ;;
@@ -110,7 +121,11 @@ done
 [[ "$SOURCE" =~ ^/dev/[a-z0-9]+$ ]] || fatal "origem invalida: $SOURCE" 2
 [[ "$MAX_PASSES" =~ ^[1-3]$ ]] || fatal "--passes deve ser 1, 2 ou 3" 2
 [[ -z "$PROBE_MB" || "$PROBE_MB" =~ ^[0-9]+$ ]] || fatal "--probe-mb deve ser numerico" 2
-[[ -z "$DOMAIN_MAPFILE" || -f "$DOMAIN_MAPFILE" ]] || fatal "domain mapfile inexistente: $DOMAIN_MAPFILE" 2
+[[ "$INPUT_POSITION_BYTES" =~ ^[0-9]+$ ]] || fatal "--input-position-bytes deve ser numerico" 2
+[[ -z "$SIZE_BYTES" || "$SIZE_BYTES" =~ ^[0-9]+$ ]] || fatal "--size-bytes deve ser numerico" 2
+[[ -z "$EXTEND_OUTFILE_BYTES" || "$EXTEND_OUTFILE_BYTES" =~ ^[0-9]+$ ]] \
+    || fatal "--extend-outfile-bytes deve ser numerico" 2
+[[ "$SECTOR_SIZE" =~ ^[0-9]+$ ]] || fatal "--sector-size deve ser numerico" 2
 [[ -e "$SOURCE" ]] || fatal "origem inexistente: $SOURCE" 2
 [[ -b "$SOURCE" ]] || fatal "origem nao e um dispositivo de bloco: $SOURCE" 2
 if [[ ! -d "$DEST_DIR" ]]; then
@@ -170,6 +185,12 @@ fi
 
 AVAIL_BYTES="$(df -B1 --output=avail "$DEST_DIR" 2>/dev/null | tail -n1 | tr -d '[:space:]')"
 
+# --- Dominio da clonagem ---------------------------------------------------
+if [[ -n "$PROBE_MB" ]]; then
+    SIZE_BYTES=$(( PROBE_MB * 1024 * 1024 ))
+    INPUT_POSITION_BYTES=0
+fi
+
 # --- Resolucao da capacidade real da origem --------------------------------
 DEVICE_BYTES="$(blockdev --getsize64 "$SOURCE" 2>/dev/null || echo 0)"
 if [[ "$DEVICE_BYTES" =~ ^[0-9]+$ && "$DEVICE_BYTES" -gt 0 ]]; then
@@ -198,21 +219,30 @@ if [[ "$RESOLVED_BYTES" -le 0 ]]; then
   ST500LM002/ST500LM030 = 976773168 setores = 500107862016 bytes" 3
 fi
 
-NEEDED_BYTES=$(( RESOLVED_BYTES + (RESOLVED_BYTES / 50) ))
-if [[ -n "$PROBE_MB" ]]; then
-    # No modo probe basta espaco para os primeiros MB.
-    NEEDED_BYTES=$(( PROBE_MB * 1024 * 1024 * 2 ))
+# Dominio completo = do inicio ate o fim do disco.
+DOMAIN_START="$INPUT_POSITION_BYTES"
+DOMAIN_END="$RESOLVED_BYTES"
+if [[ -n "$SIZE_BYTES" ]]; then
+    DOMAIN_END=$(( INPUT_POSITION_BYTES + SIZE_BYTES ))
+    [[ "$DOMAIN_END" -le "$RESOLVED_BYTES" ]] || fatal "o dominio solicitado ultrapassa a capacidade da origem" 3
 fi
+
+NEEDED_BYTES=$(( DOMAIN_END - DOMAIN_START ))
 [[ "$AVAIL_BYTES" -ge "$NEEDED_BYTES" ]] || fatal "espaco insuficiente no destino.
   necessario: ${NEEDED_BYTES} bytes
   disponivel: ${AVAIL_BYTES} bytes
   Destino resolvido para: ${DEST_MNT} (${DEST_BACKING})
   Dica: monte um disco externo e use --dest-dir /mnt/<ponto-de-montagem>" 3
 
+# A imagem sai com o mesmo tamanho do dominio, para poder ser montada direto.
+if [[ -z "$EXTEND_OUTFILE_BYTES" ]]; then
+    EXTEND_OUTFILE_BYTES="$NEEDED_BYTES"
+fi
+
 # --- Device-mapper para discos que reportam 0 setores ----------------------
 CLONE_SOURCE="$SOURCE"
 if [[ "$USE_DM" -eq 1 ]]; then
-    SECTORS=$(( RESOLVED_BYTES / 512 ))
+    SECTORS=$(( RESOLVED_BYTES / SECTOR_SIZE ))
     DM_NAME="${TAG}-clone"
     command -v dmsetup >/dev/null 2>&1 || fatal "dmsetup nao instalado (pacote dmsetup)" 1
     dmsetup remove "$DM_NAME" >/dev/null 2>&1 || true
@@ -232,6 +262,7 @@ printf 'Origem (somente leitura) : %s\n' "$CLONE_SOURCE"
 [[ "$USE_DM" -eq 1 ]] && printf '  (device-mapper linear sobre %s, capacidade real exposta)\n' "$SOURCE"
 printf 'Disco fisico de origem   : %s  serial: %s\n' "$SRC_PARENT" "${SRC_SERIAL:-desconhecido}"
 printf 'Capacidade da origem     : %s bytes (via %s)\n' "$RESOLVED_BYTES" "$SIZE_SOURCE"
+printf 'Dominio                  : offset %s bytes, tamanho %s bytes\n' "$DOMAIN_START" "$NEEDED_BYTES"
 printf 'Destino da imagem        : %s\n' "$IMG"
 printf 'Mapfile                  : %s\n' "$MAP"
 printf 'Log                      : %s\n' "$LOG"
@@ -248,8 +279,12 @@ run_pass() {
     local label="$1"; shift
     printf '\n--- %s ---\n' "$label"
     printf 'comando: ddrescue %s\n' "$*"
-    if ! ddrescue "$@" 2>&1 | tee -a "$LOG"; then
-        printf '[AVISO] a passada %s terminou com erro. Revise o log antes de continuar.\n' "$label"
+    set +e
+    ddrescue "$@" 2>&1 | tee -a "$LOG"
+    local rc="${PIPESTATUS[0]}"
+    set -e
+    if [[ "$rc" -ne 0 ]]; then
+        printf '[AVISO] a passada %s terminou com codigo %s. Revise o log.\n' "$label" "$rc"
         return 1
     fi
     return 0
@@ -258,44 +293,33 @@ run_pass() {
 : > "$LOG"
 printf '# clone %s -> %s\n# inicio: %s\n' "$CLONE_SOURCE" "$IMG" "$(date -Is)" >> "$LOG"
 
-# --probe-mb restringe a clonagem aos primeiros N MB (para recuperar a tabela
-# de particoes e o boot record sem clonar o disco inteiro).
-EFFECTIVE_DOMAIN="$DOMAIN_MAPFILE"
-if [[ -n "$PROBE_MB" ]]; then
-    PROBE_SECTORS=$(( PROBE_MB * 2048 ))
-    PROBE_MAP="${DEST_DIR%/}/${TAG}-probe${PROBE_MB}MB-domains.map"
-    printf '0 %s\n' "$PROBE_SECTORS" > "$PROBE_MAP"
-    EFFECTIVE_DOMAIN="$PROBE_MAP"
-    printf 'Modo probe: clonando apenas os primeiros %s MB (setores 0-%s)\n' "$PROBE_MB" "$PROBE_SECTORS"
-fi
+# -b e o tamanho do SETOR LOGICO da origem (512 em discos 512e/4Kn com LBA 512).
+# -i/-s delimitam o dominio; -o 0 grava o dominio no inicio da imagem, para que
+# a imagem possa ser montada diretamente como sistema de arquivos.
+COMMON_ARGS=(
+    -f
+    -b "$SECTOR_SIZE"
+    -i "$DOMAIN_START"
+    -s "$NEEDED_BYTES"
+    -o 0
+    --extend-outfile="$EXTEND_OUTFILE_BYTES"
+)
 
-DOMAIN_ARG=()
-if [[ -n "$EFFECTIVE_DOMAIN" ]]; then
-    DOMAIN_ARG=(--domain-mapfile="$EFFECTIVE_DOMAIN")
-fi
-# Expansao segura de array vazio sob 'set -u' em bash antigo.
-DOMAIN_EXPANDED=()
-if [[ ${#DOMAIN_ARG[@]} -gt 0 ]]; then
-    DOMAIN_EXPANDED=("${DOMAIN_ARG[@]}")
-fi
+run_pass "Passada 1 - copia das areas boas (pula setores ruins)" \
+    "${COMMON_ARGS[@]}" "$CLONE_SOURCE" "$IMG" "$MAP" || true
 
-if [[ "$USE_DM" -eq 1 ]]; then
-    # -b 4096 sobre um device linear: leitura em 4 KiB, tolera setores 512e.
-    run_pass "Passada 1 - copia das areas boas (pula setores ruins)" \
-        -f -b 4096 ${DOMAIN_EXPANDED[@]+"${DOMAIN_EXPANDED[@]}"} "$CLONE_SOURCE" "$IMG" "$MAP" || true
-else
-    run_pass "Passada 1 - copia das areas boas (pula setores ruins)" \
-        -f ${DOMAIN_EXPANDED[@]+"${DOMAIN_EXPANDED[@]}"} "$CLONE_SOURCE" "$IMG" "$MAP" || true
-fi
-
-if [[ "$MAX_PASSES" -ge 2 && -z "$PROBE_MB" ]]; then
+if [[ "$MAX_PASSES" -ge 2 ]]; then
     run_pass "Passada 2 - I/O direto, 3 retentativas por bloco" \
-        -d -f -r 3 ${DOMAIN_EXPANDED[@]+"${DOMAIN_EXPANDED[@]}"} "$CLONE_SOURCE" "$IMG" "$MAP" || true
+        -d -f -b "$SECTOR_SIZE" -i "$DOMAIN_START" -s "$NEEDED_BYTES" -o 0 \
+        --extend-outfile="$EXTEND_OUTFILE_BYTES" \
+        "$CLONE_SOURCE" "$IMG" "$MAP" || true
 fi
 
-if [[ "$MAX_PASSES" -ge 3 && -z "$PROBE_MB" ]]; then
+if [[ "$MAX_PASSES" -ge 3 ]]; then
     run_pass "Passada 3 - granularidade de 1 setor nas areas teimosas" \
-        -d -f -c 1 -r 1 ${DOMAIN_EXPANDED[@]+"${DOMAIN_EXPANDED[@]}"} "$CLONE_SOURCE" "$IMG" "$MAP" || true
+        -d -f -b "$SECTOR_SIZE" -c 1 -r 1 -i "$DOMAIN_START" -s "$NEEDED_BYTES" -o 0 \
+        --extend-outfile="$EXTEND_OUTFILE_BYTES" \
+        "$CLONE_SOURCE" "$IMG" "$MAP" || true
 fi
 
 # --- Relatorio --------------------------------------------------------------

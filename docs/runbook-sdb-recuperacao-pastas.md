@@ -155,35 +155,44 @@ sudo parted -s /mnt/rec/sdb-probe64MB-*.img print
 sudo testdisk /mnt/rec/sdb-probe64MB-*.img      # opcional, interativo
 ```
 
-### 3.3 Gerar o domain mapfile e clonar so a particao
+### 3.3 Clonar so a particao de dados
 
 ```bash
-# Gera o dominio da particao 1 (ajuste o numero conforme o parted print)
-bash scripts/make_domain_mapfile.sh /mnt/rec/sdb-probe64MB-*.img 1 > /mnt/rec/dom.map
-cat /mnt/rec/dom.map
+# Descobrir o inicio/tamanho da particao (le a tabela da imagem-probe)
+bash scripts/make_partition_clone_args.sh /mnt/rec/sdb-probe64MB-*.img 1
+# saida: --input-position-bytes 1048576 --size-bytes 499000000000 \
+#         --extend-outfile-bytes 499000000000
 
-# Clone restrito a esse dominio
+# Clone restrito a esse trecho, com os argumentos acima
 sudo bash scripts/clone_disk_image.sh \
     --source /dev/sdb \
     --dest-dir /mnt/rec \
     --tag sdb-dados \
     --use-dm \
     --source-size-bytes 500107862016 \
-    --domain-mapfile /mnt/rec/dom.map \
+    --input-position-bytes 1048576 \
+    --size-bytes 499000000000 \
+    --extend-outfile-bytes 499000000000 \
     --analyze
 ```
 
 O script recusa automaticamente: origem montada, origem=destino, mesmo serial,
-espaco insuficiente, `ddrescue` nao-GNU e `-w` (escrita direta no destino).
+espaco insuficiente, `ddrescue` nao-GNU e `-w` (fill mode).
+
+Por que `-i`/`-s` e nao `--domain-mapfile`: o `--domain-mapfile` do ddrescue
+exige um arquivo no **formato de mapfile** (linha de status + lista de blocos
+marcados como `finished`), que nao e trivial de gerar a mao. As opcoes `-i`
+(input-position), `-s` (size), `-o 0` (output-position) e `--extend-outfile`
+fazem o mesmo de forma nativa, e sao o metodo recomendado pelo manual do
+GNU ddrescue. Com `-o 0`, a particao e gravada no inicio da imagem, que fica
+pronta para ser montada diretamente como sistema de arquivos.
 
 ### 3.4 Extrair as pastas da imagem
 
 ```bash
-# Anexar somente leitura
-sudo losetup --find --show --read-only --partscan /mnt/rec/sdb-dados-*.img
-sudo blkid /dev/loop0p1
+# A imagem ja e a particao: monte direto, sem loop/partition scan
 sudo mkdir -p /mnt/rec/win
-sudo mount -o ro /dev/loop0p1 /mnt/rec/win
+sudo mount -o ro /mnt/rec/sdb-dados-*.img /mnt/rec/win
 
 ls /mnt/rec/win/Users/
 
@@ -195,9 +204,17 @@ rsync -a --no-perms --info=progress2 \
       "/mnt/rec/win/Users/USUARIO/Downloads/" ~/recuperado/Downloads/
 
 sudo umount /mnt/rec/win
-sudo losetup -d /dev/loop0p1
 ```
 
+Se a imagem for do disco inteiro (sem `-i`/`-s`), use o loop com `--partscan`:
+
+```bash
+sudo losetup --find --show --read-only --partscan /mnt/rec/sdb-dados-*.img
+sudo blkid /dev/loop0p1
+sudo mount -o ro /dev/loop0p1 /mnt/rec/win
+# ...mesmos rsync do caso acima...
+sudo umount /mnt/rec/win && sudo losetup -d /dev/loop0p1
+```
 Alternativa sem montar (util se o NTFS estiver inconsistente):
 
 ```bash
