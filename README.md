@@ -152,20 +152,49 @@ O workflow em `.github/workflows/validate-skills.yml` roda em cada push e PR:
 
 ## Publicação
 
+O repositorio ja esta inicializado, com commit inicial e hook instalado. Falta apenas a autenticacao de escrita no GitHub.
+
 ```bash
 cd /home/losangelo/Downloads/skills/storage-ops-skills
-git init -b main
-git remote add origin https://github.com/Losangelo/storage-ops-skills.git
-git add .
-git commit -m "feat: storage diagnostics, recovery, provisioning and backup skills"
-git push -u origin main
+git remote -v          # origin -> https://github.com/Losangelo/storage-ops-skills.git
+git log --oneline
 ```
 
-Se o `origin` já existir:
+### Opcao A - SSH (recomendado)
+
+As chaves SSH locais pertencem a outras contas (`Losangelo/shopping`, `Losangelo/sigiv`, ...), e nenhuma tem escrita em `Losangelo/storage-ops-skills`. Crie uma chave e adicione a publica em GitHub > Settings > SSH keys da conta `Losangelo`:
+
+```bash
+ssh-keygen -t ed25519 -C "storage-ops-skills" -f ~/.ssh/id_storage_ops_skills
+cat ~/.ssh/id_storage_ops_skills.pub
+```
+
+Depois de adicionar a chave publica no GitHub:
+
+```bash
+git remote set-url origin git@github.com:Losangelo/storage-ops-skills.git
+git -c core.sshCommand="ssh -i ~/.ssh/id_storage_ops_skills -o IdentitiesOnly=yes" push -u origin main
+```
+
+### Opcao B - HTTPS com Personal Access Token
 
 ```bash
 git remote set-url origin https://github.com/Losangelo/storage-ops-skills.git
+git push -u origin main
+# Username: Losangelo
+# Password: <Personal Access Token com escopo 'repo'>
 ```
+
+O repositorio remoto esta vazio e publico, entao o push de `main` nao exige force nem merge.
+
+### Apos o push
+
+```bash
+git status
+git log --oneline --decorate
+```
+
+O workflow `.github/workflows/validate-skills.yml` roda automaticamente no primeiro push.
 
 ---
 

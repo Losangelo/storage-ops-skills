@@ -10,7 +10,11 @@
 #
 set -euo pipefail
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null || cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+    :
+else
+    ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+fi
 
 printf '>> validando skills de storage...\n'
 
