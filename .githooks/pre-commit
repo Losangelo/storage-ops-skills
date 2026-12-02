@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# pre-commit - valida as skills antes de cada commit.
+#
+# Bloqueia o commit se:
+#   * houver erro estrutural, de frontmatter ou de padrao perigoso
+#   * algum arquivo Python nao compilar
+#
+# Para pular uma vez: git commit --no-verify
+#
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+printf '>> validando skills de storage...\n'
+
+if command -v python3 >/dev/null 2>&1; then
+    python3 "$ROOT/scripts/validate_skills.py"
+    python3 -m compileall -q "$ROOT/scripts" >/dev/null
+else
+    printf 'ERRO: python3 nao encontrado; validacao abortada.\n' >&2
+    exit 1
+fi
+
+printf '>> ok\n'

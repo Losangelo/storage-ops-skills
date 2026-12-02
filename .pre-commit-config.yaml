@@ -1,0 +1,21 @@
+# Configuracao opcional do framework "pre-commit".
+# Uso: pipx install pre-commit && pre-commit install
+#
+# O repositorio tambem tem um hook nativo em .githooks/pre-commit,
+# instalado por scripts/install-hooks.sh. Escolha um dos dois metodos.
+repos:
+  - repo: local
+    hooks:
+      - id: validate-storage-skills
+        name: Validar skills de storage
+        entry: python3 scripts/validate_skills.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: compile-scripts
+        name: Compilar scripts Python
+        entry: python3 -m compileall -q scripts
+        language: system
+        pass_filenames: false
+        always_run: true

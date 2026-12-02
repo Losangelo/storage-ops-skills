@@ -1,0 +1,53 @@
+# Imagens de disco e artefatos de recuperacao
+*.img
+*.raw
+*.dd
+*.iso
+*.qcow2
+*.vhd
+*.vhdx
+*.map
+*.rescue.map
+*.log
+
+# Saidas de coleta de diagnostico (contem serial, label e logs do sistema)
+snapshots/
+diagnostics/
+out/
+
+# Chaves, credenciais e configuracao local
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+.credentials
+credentials.json
+rclone.conf
+.env
+.env.*
+!.env.example
+ansible-vault*
+*.agekey
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Editores e SO
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Editores de conflito
+*.orig
+*.rej

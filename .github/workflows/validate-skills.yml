@@ -1,0 +1,97 @@
+name: validate-skills
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: o workflow apenas le o repositorio.
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-skills-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Estrutura e lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validar skills (frontmatter, seguranca, higiene)
+        run: python3 scripts/validate_skills.py
+
+      - name: Validar skills (modo estrito)
+        run: python3 scripts/validate_skills.py --strict
+
+      - name: Compilar scripts Python
+        run: python3 -m compileall -q scripts
+
+      - name: Lint dos scripts shell e do hook
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          shellcheck --severity=warning .githooks/pre-commit scripts/*.sh
+
+      - name: Verificar estrutura do repositorio
+        run: |
+          set -euo pipefail
+          test -f README.md
+          test -f .gitignore
+          test -f .githooks/pre-commit
+          test -f .github/workflows/validate-skills.yml
+          test -f scripts/validate_skills.py
+          test -f scripts/collect_disk_snapshot.sh
+          found=0
+          for dir in */; do
+            if [ -f "$dir/SKILL.md" ]; then
+              found=$((found + 1))
+              echo "skill: ${dir%/}"
+            fi
+          done
+          if [ "$found" -lt 4 ]; then
+            echo "::error::esperadas 4 skills, encontradas $found"
+            exit 1
+          fi
+
+      - name: Smoke test do coletor read-only
+        run: |
+          bash scripts/collect_disk_snapshot.sh --help > /dev/null
+          # Deve recusar um dispositivo inexistente com codigo diferente de zero
+          if bash scripts/collect_disk_snapshot.sh --device /dev/nao-existe; then
+            echo "::error::o coletor deveria ter recusado um dispositivo inexistente"
+            exit 1
+          fi
+
+      - name: Shellcheck do hook em modo simulado
+        run: |
+          bash .githooks/pre-commit
+
+  secret-scan:
+    name: Varredura de segredos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (historico completo)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Em repositorios de organizacao a action oficial pode exigir licenca.
+      # Alternativa sem licenca:
+      #   docker run -v "$PWD:/repo" zricethezav/gitleaks:v8.18.4 dir /repo --redact --no-banner
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
