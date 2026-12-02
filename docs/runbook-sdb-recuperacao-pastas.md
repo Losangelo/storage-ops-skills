@@ -32,7 +32,7 @@ hipoteses a testar (ver Fase 1), mas nao a unica, e nao a mais provavel.
 
 ## Fase 1 - Geometria e capacidade: os tres cenarios
 
-Rode com root. Todas as下面是 comandos de **leitura**, exceto o BLOCK C.
+Rode com root. Todos os comandos abaixo sao de **leitura**, exceto o do Cenario A.
 
 ```bash
 sudo smartctl -x /dev/sdb       # telemetria completa + "User Capacity"
