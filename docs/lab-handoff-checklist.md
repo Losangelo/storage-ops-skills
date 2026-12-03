@@ -59,12 +59,81 @@ distintos do mesmo IDENTIFY: indicio de ROM / service area corrompida.
 | Probe nao chegou a ser executado | **Nao** rodou badblocks, fsck, mkfs, hdparm --repair |
 | Diagnostico 100% via comandos de controller | **Nao** rodou nenhum scanner de superficie |
 | Evidencias salvas em arquivo | **Nao** usou spray congelante / calor |
-| | **Nao** tentou formatar, particionar ou "ajustar capacidade" |
+| Drive **removido fisicamente** e guardado desligado | **Nao** tentou formatar, particionar ou "ajustar capacidade" |
 
 Esta informacao e valiosa: o laboratorio sabe que a midia **nao** foi
 contaminada por tentativas caseiras e que o desgaste e minimo.
 
-## 4. Perguntas obrigatorias ao laboratorio
+## 4. Antes de contratar: buscar copias existentes
+
+O laboratorio so se justifica se o dado nao existir em outro lugar. Esta busca
+e **read-only** e pode ser feita em qualquer disco, notebook ou servidor -
+**antes** de religar o drive falho e antes de pedir orcamento.
+
+Regra de ouro: **cada power-on do drive falho e desgaste real**. O tempo nao
+esta correndo contra voce enquanto o disco estiver desligado e guardado.
+
+### 4.1 Onde procurar (checklist)
+
+- [ ] **Outros discos desta maquina** (HDs internos, externos, pendrive).
+- [ ] **Outras maquinas do escritorio** e notebooks que uso no trabalho.
+- [ ] **Servidor / NAS / rede da firma**: pasta compartilhada, backup, snapshot.
+- [ ] **Nuvem**: OneDrive, Google Drive, Dropbox, Nextcloud, Mega, pCloud.
+- [ ] **E-mail**: anexos enviados e recebidos. Busque pelo **nome do cliente**,
+      **numero do processo** e **tipo de documento**, nao so por "peticao".
+- [ ] **Mensagens**: WhatsApp, Telegram, grupos de trabalho com anexos.
+- [ ] **Backup do Windows 7 original**: shadow copies (VSS), Windows Backup,
+      imagem de sistema. Se o PC original ainda liga, bootsafe-lo e verifique.
+- [ ] **Pendrive / cartao SD** usado em cartorio, audiencia ou cliente.
+- [ ] **Planilha de controle de processos** (Excel/CSV) - se existir, ela
+      mesma lista o que era esperado estar no disco.
+
+### 4.2 Como buscar nos outros discos (somente leitura)
+
+Linux:
+
+```bash
+# Por nome: PET, RECURSO, APOSENTADORIA, BENEFICIO, CNIS, etc.
+sudo find /media /mnt -xdev \( -iname '*peti*' -o -iname '*recurso*' \
+  -o -iname '*aposentadoria*' -o -iname '*beneficio*' -o -iname '*cnis*' \
+  -o -iname '*tpa*' -o -iname '*procura*' \) -print 2>/dev/null | head -100
+
+# Por conteudo textual (em PDF/DOCX/ODT use pdftotext/unzip antes)
+rg -il --hidden --no-messages 'INSS|aposentadoria por idade|auxilio por-doenca' /media /mnt 2>/dev/null | head -50
+```
+
+Windows:
+
+```cmd
+REM Everything (Everythingsearch.com) - indexa por nome, e o mais rapido
+REM Alternativa nativa, sem indice:
+dir C:\*beneficio* /s /b
+dir C:\*.pdf /s /b | findstr /i cliente
+```
+
+### 4.3 Criterio de decisao
+
+| Resultado da busca | Decisao |
+| --- | --- |
+| Copia **integral** encontrada | Encerrar: nenhuma contratacao. Destrave o drive em e-waste. |
+| Copia **parcial** (falta ex.: calculo de revisao, anexos, procuração) | Laboratorio **somente** se a parte faltante for insubstituivel. Diga ao laboratorio o que já existe - assim o orcamento cobre so o que falta. |
+| **Nenhuma** copia | Laboratorio e o unico caminho. Insista em "sem recuperacao, sem cobranca". |
+
+### 4.4 O que catalogar do conteudo perdido
+
+Antes de ligar para o laboratorio, liste o que o disco continha, mesmo de
+memoria. Ajuda a priorizar setores e a estimar o escopo:
+
+- Nome de cada **cliente** (pastas) e o tipo de servico (peticao inicial,
+  recurso, revisao de calculo, pedido de beneficio).
+- Volume aproximado: "X clientes, Y peticoes, Z planilhas".
+- Formatos: `.doc/.docx`, `.xls/.xlsx`, `.pdf`, pastas com anexos digitalizados.
+- Se havia **software de calculo** (planilha com formulas proprietary) - diga
+  qual, porque o laboratorio pode precisar reconstruir o formato.
+- Se havia **assinatura digital** ou arquivos `.p7s` (perder a chave e perder
+  o arquivo: avise antes).
+
+## 5. Perguntas obrigatorias ao laboratorio
 
 1. **Qual o diagnostico tecnico de voces?** (esperado: falha de head stack
    associada a ROM/service area corrompida - identifique se confirmam).
@@ -106,7 +175,7 @@ irreplicaveis (estao no OneDrive/Google Drive, ou sao movies que voce tem
 outro lugar), o custo do laboratorio provavelmente excede o valor dos dados.
 Nesse caso, aceite a perda e compre um disco novo.
 
-## 5. O que NAO autorizar
+## 6. O que NAO autorizar
 
 | Nao autorize | Por que |
 | --- | --- |
@@ -116,7 +185,7 @@ Nesse caso, aceite a perda e compre um disco novo.
 | Doacao ou destruicao do drive em caso de fracasso | voce pode querer a recuperacao depois |
 | Envio do doador sem backup do doador | se o seu drive falhar, o doador vira o unico recurso |
 
-## 6. Checklist de transporte
+## 7. Checklist de transporte
 
 - [ ] Embale em bolsa anti-estatica ou, na falta, em papel metalico com o
       drive envolvido em papel (evita ESD).
@@ -126,7 +195,7 @@ Nesse caso, aceite a perda e compre um disco novo.
 - [ ] Guarde as fotos do rotulo e as evidencias (`smartctl-identify.txt`,
       `hdparm-identify.txt`, log do kernel) junto do drive.
 
-## 7. Se houver recuperacao parcial
+## 8. Se houver recuperacao parcial
 
 Quando os dados voltarem:
 
@@ -151,7 +220,7 @@ sha256sum -c ../hashes.sha256 | grep -v ": OK" || echo "todos os hashes conferem
 Se o laboratorio entregar **apenas arquivos soltos**, exija o **relatorio de
 setores irrecuperaveis** para saber o que pode faltar.
 
-## 8. Encerramento sem recuperacao
+## 9. Encerramento sem recuperacao
 
 Se nao houver recuperacao:
 
