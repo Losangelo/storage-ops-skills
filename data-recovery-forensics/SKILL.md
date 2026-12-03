@@ -371,11 +371,22 @@ Protocolo:
    cabeca sem pista e desgaste real e reduz a janela de recuperacao.
 2. **Nao** rode `badblocks`, `ddrescue`, `fsck`, `hdparm --repair`, spray
    congelante, calor, nem "ajuste de capacidade".
-3. Se o dado for **irreplicavel**, encaminhe para **laboratorio de recuperacao**
-   (head stack swap exige doador com mesmo modelo e firmware; reflash de ROM
-   exige a imagem exata). Roteiro completo de handoff, perguntas obrigatorias
-   ao laboratorio e faixas de custo: `docs/lab-handoff-checklist.md`.
-4. Se o dado for **substituivel**, aceite a perda e destrave o e-waste. Nao
+3. Se o dado for **irreplicavel**, primeiro **procure copias existentes** em
+   outros discos, notebooks, nuvem, e-mail e NAS. A busca e somente leitura e
+   nao gasta o drive falho:
+   ```bash
+   sudo bash scripts/find_copies.sh --list
+   sudo bash scripts/find_copies.sh --device /dev/sdc3 --content \
+       --keywords "INSS,aposentadoria,<nome do cliente>"
+   ```
+   Copia **integral** encerra o caso (destrave o drive em e-waste). Copia
+   **parcial** reduz o escopo do laboratorio ao que falta.
+4. Se o dado for **irreplicavel** e nao houver copias, encaminhe para
+   **laboratorio de recuperacao** (head stack swap exige doador com mesmo
+   modelo e firmware; reflash de ROM exige a imagem exata). Roteiro completo de
+   handoff, perguntas obrigatorias ao laboratorio e faixas de custo:
+   `docs/lab-handoff-checklist.md`.
+5. Se o dado for **substituivel**, aceite a perda e destrave o e-waste. Nao
    reutilize o drive: um disco que clica nao e confiavel nem como rascunho.
 
 ### SSD / NVMe com TRIM ativo

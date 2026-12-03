@@ -70,6 +70,7 @@ storage-ops-skills/
     ├── clone_disk_image.sh      # clonagem forense com travas (ddrescue + device-mapper)
     ├── make_partition_clone_args.sh  # argumentos ddrescue (-i/-s) por partição
     ├── controlled_read_test.sh  # teste de baixo impacto em disco com falha mecânica
+    ├── find_copies.sh         # busca read-only por cópias do conteúdo em outros discos
     └── install-hooks.sh        # instala o hook pre-commit (core.hooksPath)
 └── tests/
     └── test_validator_patterns.py  # regressão do linter de comandos perigosos
@@ -200,6 +201,26 @@ sudo bash scripts/controlled_read_test.sh --source /dev/sdb --dest-dir /mnt/rec
 O roteiro de handoff para laboratório (identificação do drive, sintomas
 transcritos, perguntas obrigatórias, o que não autorizar, faixas de custo e
 checklist de transporte) está em **`docs/lab-handoff-checklist.md`**.
+
+### Antes de contratar o laboratório: procurar cópias
+
+O custo do laboratório só se justifica se o dado não existir em outro lugar.
+A busca é **somente leitura** e pode ser feita em qualquer disco:
+
+```bash
+# 1) ver os candidatos (não monta nada)
+sudo bash scripts/find_copies.sh --list
+
+# 2) vasculhar um disco específico
+sudo bash scripts/find_copies.sh --device /dev/sdc3
+
+# 3) incluir busca DENTRO dos arquivos (pdf/docx/xls) e nomes de cliente
+sudo bash scripts/find_copies.sh --device /dev/sdc3 --content \
+  --keywords "INSS,aposentadoria,fulano,silva,beneficio por idade"
+```
+
+O script monta tudo com `-o ro`, **nunca** monta o disco falho (`--exclude`,
+default `/dev/sdb`), ignora dispositivos com 0 setores e desmonta no final.
 
 ---
 
